@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
 import SiteSettings from "@/models/SiteSettings";
-import { verifyAdminToken } from "@/lib/auth";
+import { verifyAdminToken, sanitizeContent } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 
 const defaultHeroSlides = [
@@ -299,9 +299,207 @@ export async function GET() {
   }
 }
 
+const ALLOWED_STRING_FIELDS = [
+  "siteName",
+  "tagline",
+  "announcement",
+  "headerBannerImage",
+  "headerTitle",
+  "headerSubtitle",
+  "heroBadge",
+  "heroTitle",
+  "heroSubtitle",
+  "heroCtaText",
+  "heroCtaLink",
+  "heroImage",
+  "leftNoticeTitle",
+  "leftNoticeOrg",
+  "leftNoticeText",
+  "leftNoticeLink",
+  "leftNoticeLinkText",
+  "eventTitle",
+  "eventSubtitle",
+  "eventBadge",
+  "eventDate",
+  "eventLocation",
+  "eventCountdownLabel",
+  "eventDescription",
+  "eventImage",
+  "eventCtaText",
+  "eventCtaLink",
+  "featuredMembersTitle",
+  "featuredMembersSubtitle",
+  "sidebarNoticeTitle",
+  "sidebarNoticeContent",
+  "adTitle",
+  "adBannerText",
+  "adLink",
+  "adImage",
+  "contactEmail",
+  "contactPhone",
+  "contactAddress",
+  "whatsappNumber",
+  "seoTitle",
+  "seoDescription",
+  "seoKeywords",
+  "siteUrl",
+  "ogImage",
+  "organizationName",
+  "googleVerificationId",
+  "twitterHandle",
+  "maintenanceMessage",
+  "maintenancePopupTitle",
+  "maintenancePopupMessage",
+];
+
+const ALLOWED_HTML_FIELDS = [
+  "historyContent",
+  "organizationContent",
+  "mahasabhaContent",
+  "aboutContent",
+];
+
+const ALLOWED_BOOLEAN_FIELDS = [
+  "announcementEnabled",
+  "leftNoticeEnabled",
+  "eventEnabled",
+  "eventTopBarEnabled",
+  "eventPopupEnabled",
+  "featuredMembersEnabled",
+  "sidebarNoticeEnabled",
+  "adEnabled",
+  "maintenanceMode",
+  "maintenanceBarEnabled",
+  "maintenancePopupEnabled",
+];
+
+function buildAllowedSettingsUpdate(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {};
+  }
+
+  const update = {};
+
+  for (const field of ALLOWED_STRING_FIELDS) {
+    if (body[field] !== undefined && body[field] !== null) {
+      update[field] = String(body[field]);
+    }
+  }
+
+  for (const field of ALLOWED_HTML_FIELDS) {
+    if (body[field] !== undefined && body[field] !== null) {
+      update[field] = sanitizeContent(String(body[field]));
+    }
+  }
+
+  for (const field of ALLOWED_BOOLEAN_FIELDS) {
+    if (body[field] !== undefined) {
+      update[field] = Boolean(body[field]);
+    }
+  }
+
+  if (Array.isArray(body.keyRegions)) {
+    update.keyRegions = body.keyRegions
+      .map((item) => String(item || "").trim())
+      .filter(Boolean);
+  }
+
+  if (Array.isArray(body.announcementsList)) {
+    update.announcementsList = body.announcementsList
+      .filter((item) => item && typeof item === "object" && String(item.text || "").trim())
+      .map((item) => ({
+        id: item.id ? String(item.id) : undefined,
+        tag: item.tag !== undefined ? String(item.tag) : "सूचना",
+        text: String(item.text).trim(),
+        link: item.link !== undefined ? String(item.link) : "/directory",
+        linkText: item.linkText !== undefined ? String(item.linkText) : "विवरण देखें →",
+        enabled: item.enabled !== undefined ? Boolean(item.enabled) : true,
+      }));
+  }
+
+  if (Array.isArray(body.heroSlides)) {
+    update.heroSlides = body.heroSlides
+      .filter((item) => item && typeof item === "object" && String(item.title || "").trim())
+      .map((item) => ({
+        id: item.id ? String(item.id) : undefined,
+        badge: item.badge !== undefined ? String(item.badge) : "",
+        title: String(item.title).trim(),
+        subtitle: item.subtitle !== undefined ? String(item.subtitle) : "",
+        ctaText: item.ctaText !== undefined ? String(item.ctaText) : "",
+        ctaLink: item.ctaLink !== undefined ? String(item.ctaLink) : "",
+        secondaryCtaText: item.secondaryCtaText !== undefined ? String(item.secondaryCtaText) : "",
+        secondaryCtaLink: item.secondaryCtaLink !== undefined ? String(item.secondaryCtaLink) : "",
+        image: item.image !== undefined ? String(item.image) : "",
+        enabled: item.enabled !== undefined ? Boolean(item.enabled) : true,
+      }));
+  }
+
+  if (Array.isArray(body.quickPillars)) {
+    update.quickPillars = body.quickPillars
+      .filter((item) => item && typeof item === "object" && String(item.title || "").trim())
+      .map((item) => ({
+        id: item.id ? String(item.id) : undefined,
+        title: String(item.title).trim(),
+        desc: item.desc !== undefined ? String(item.desc) : "",
+        href: item.href !== undefined ? String(item.href) : "/",
+        icon: item.icon !== undefined ? String(item.icon) : "👥",
+        enabled: item.enabled !== undefined ? Boolean(item.enabled) : true,
+      }));
+  }
+
+  if (Array.isArray(body.featuredOfficeBearers)) {
+    update.featuredOfficeBearers = body.featuredOfficeBearers
+      .filter((item) => item && typeof item === "object" && String(item.name || "").trim())
+      .map((item) => ({
+        id: item.id ? String(item.id) : undefined,
+        name: String(item.name).trim(),
+        role: item.role !== undefined ? String(item.role) : "",
+        location: item.location !== undefined ? String(item.location) : "",
+        phone: item.phone !== undefined ? String(item.phone) : "",
+        avatar: item.avatar !== undefined ? String(item.avatar) : "",
+        enabled: item.enabled !== undefined ? Boolean(item.enabled) : true,
+      }));
+  }
+
+  if (Array.isArray(body.eventsList)) {
+    update.eventsList = body.eventsList
+      .filter((item) => item && typeof item === "object" && String(item.title || "").trim())
+      .map((item) => ({
+        id: item.id ? String(item.id) : undefined,
+        title: String(item.title).trim(),
+        subtitle: item.subtitle !== undefined ? String(item.subtitle) : "",
+        badge: item.badge !== undefined ? String(item.badge) : "",
+        date: item.date !== undefined ? String(item.date) : "",
+        location: item.location !== undefined ? String(item.location) : "",
+        description: item.description !== undefined ? String(item.description) : "",
+        image: item.image !== undefined ? String(item.image) : "",
+        countdownLabel: item.countdownLabel !== undefined ? String(item.countdownLabel) : "",
+        ctaText: item.ctaText !== undefined ? String(item.ctaText) : "",
+        ctaLink: item.ctaLink !== undefined ? String(item.ctaLink) : "",
+        isFeatured: item.isFeatured !== undefined ? Boolean(item.isFeatured) : false,
+        isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
+        status: item.status !== undefined ? String(item.status) : "upcoming",
+        createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
+      }));
+  }
+
+  if (Array.isArray(body.navigationLinks)) {
+    update.navigationLinks = body.navigationLinks
+      .filter((item) => item && typeof item === "object" && String(item.label || "").trim() && String(item.href || "").trim())
+      .map((item) => ({
+        label: String(item.label).trim(),
+        href: String(item.href).trim(),
+        isEnabled: item.isEnabled !== undefined ? Boolean(item.isEnabled) : true,
+        order: Number.isFinite(Number(item.order)) ? Number(item.order) : 0,
+      }));
+  }
+
+  return update;
+}
+
 export async function PUT(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -312,13 +510,15 @@ export async function PUT(req) {
       return NextResponse.json({ error: "Database not connected" }, { status: 503 });
     }
 
-    // Filter out internal mongoose fields from update payload
-    const { _id, __v, createdAt, updatedAt, ...cleanBody } = body;
+    const allowedUpdate = buildAllowedSettingsUpdate(body);
+    if (Object.keys(allowedUpdate).length === 0) {
+      return NextResponse.json({ error: "No valid settings fields provided" }, { status: 400 });
+    }
 
     const updatedSettings = await SiteSettings.findOneAndUpdate(
       {},
-      { $set: cleanBody },
-      { returnDocument: "after", upsert: true, runValidators: false }
+      { $set: allowedUpdate },
+      { returnDocument: "after", upsert: true, runValidators: true }
     ).lean();
 
     await recordAudit({
@@ -327,7 +527,7 @@ export async function PUT(req) {
       action: "update_site_settings",
       targetEntity: "SiteSettings",
       targetId: updatedSettings._id,
-      details: `Updated fields: ${Object.keys(cleanBody).join(", ")}`,
+      details: `Updated fields: ${Object.keys(allowedUpdate).join(", ")}`,
     });
 
     // Invalidate caches across the site
@@ -345,7 +545,10 @@ export async function PUT(req) {
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
     );
   } catch (error) {
-    console.error("PUT /api/settings error:", error);
-    return NextResponse.json({ error: "Failed to update settings: " + error.message }, { status: 500 });
+    console.error("PUT /api/settings error:", error.message);
+    if (error.name === "ValidationError") {
+      return NextResponse.json({ error: "Invalid settings payload" }, { status: 400 });
+    }
+    return NextResponse.json({ error: "Failed to update settings" }, { status: 500 });
   }
 }

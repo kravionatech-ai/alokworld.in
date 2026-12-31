@@ -29,6 +29,12 @@ if (typeof mongoose !== "undefined" && mongoose.connection) {
   });
 }
 
+function isConfiguredEnvValue(val) {
+  if (!val || typeof val !== "string") return false;
+  const trimmed = val.trim();
+  return trimmed.length > 0 && !trimmed.startsWith("<") && !trimmed.endsWith(">");
+}
+
 /**
  * Seed verified data into MongoDB if collections are empty.
  * Zero dummy data: only authentic records and verified assets.
@@ -89,19 +95,25 @@ async function seedInitialDataIfEmpty() {
       console.log("[Database] Live site settings initialized.");
     }
 
-    // 3. Seed admin if empty
+    // 3. Seed initial superadmin only when explicit env credentials are configured
     const adminCount = await Admin.countDocuments();
     if (adminCount === 0) {
-      const email = (process.env.INITIAL_ADMIN_EMAIL || "admin@alokworld.in").toLowerCase();
-      const password = process.env.INITIAL_ADMIN_PASSWORD || "AdminSecure@2026";
-      const hashedPassword = await bcrypt.hash(password, 10);
-      await Admin.create({
-        email,
-        password: hashedPassword,
-        name: "Super Administrator",
-        role: "superadmin",
-      });
-      console.log(`[Database] Default superadmin account initialized: ${email}`);
+      const envEmail = process.env.INITIAL_ADMIN_EMAIL;
+      const envPassword = process.env.INITIAL_ADMIN_PASSWORD;
+      if (isConfiguredEnvValue(envEmail) && isConfiguredEnvValue(envPassword)) {
+        const email = envEmail.trim().toLowerCase();
+        const hashedPassword = await bcrypt.hash(envPassword, 12);
+        await Admin.create({
+          email,
+          password: hashedPassword,
+          name: "Super Administrator",
+          role: "superadmin",
+          tokenVersion: 0,
+        });
+        console.log(`[Database] Initial superadmin account initialized: ${email}`);
+      } else {
+        console.warn("[Database] No admins exist and INITIAL_ADMIN_EMAIL/INITIAL_ADMIN_PASSWORD are not set.");
+      }
     }
 
     isSeeded = true;
@@ -112,7 +124,7 @@ async function seedInitialDataIfEmpty() {
 
 /**
  * Resilient, cached MongoDB connection helper for Next.js App Router.
- * Automatically tries primary URI (Atlas) and falls back if network whitelist or DNS issues arise.
+ * Requires MONGODB_URI or MONGODB_ATLAS_URI from environment variables.
  */
 export async function connectDB() {
   if (cached.conn && mongoose.connection.readyState === 1) {
@@ -128,19 +140,27 @@ export async function connectDB() {
     }
   }
 
-  const defaultAtlas = "mongodb+srv://alokworld2018_db_user:BdbDHFnNAyg6yNYX@cluster0.rtasufn.mongodb.net/alokworld";
-  const atlasUri = process.env.MONGODB_ATLAS_URI || defaultAtlas;
+  const atlasUri = (process.env.MONGODB_ATLAS_URI || "").trim();
+  let primaryUri = (process.env.MONGODB_URI || "").trim();
 
-  // Prefer Atlas URI; if env has a local URI and we are in production or remote, prioritize Atlas
-  let primaryUri = process.env.MONGODB_URI;
-  if (!primaryUri || (process.env.NODE_ENV === "production" && (primaryUri.includes("127.0.0.1") || primaryUri.includes("localhost")))) {
+  if (
+    atlasUri &&
+    (!primaryUri ||
+      (process.env.NODE_ENV === "production" &&
+        (primaryUri.includes("127.0.0.1") || primaryUri.includes("localhost"))))
+  ) {
     primaryUri = atlasUri;
   }
   primaryUri = primaryUri || atlasUri;
 
-  let fallbackUri = process.env.MONGODB_FALLBACK_URI;
+  if (!primaryUri) {
+    console.error("[Database] MONGODB_URI / MONGODB_ATLAS_URI environment variable is required.");
+    return null;
+  }
+
+  let fallbackUri = (process.env.MONGODB_FALLBACK_URI || "").trim();
   if (!fallbackUri || fallbackUri === primaryUri) {
-    fallbackUri = primaryUri.includes("mongodb+srv") ? "mongodb://127.0.0.1:27017/alokworld" : atlasUri;
+    fallbackUri = atlasUri && atlasUri !== primaryUri ? atlasUri : "";
   }
 
   const opts = {
@@ -159,9 +179,8 @@ export async function connectDB() {
     } catch (primaryError) {
       console.warn(`[Database] Primary connection failed: ${primaryError.message}`);
 
-      // Try fallback if primary was different from fallback
-      if (primaryUri !== fallbackUri) {
-        console.log(`[Database] Attempting fallback to: ${fallbackUri.split("@").pop()}`);
+      if (fallbackUri && primaryUri !== fallbackUri) {
+        console.log(`[Database] Attempting fallback to configured secondary URI.`);
         try {
           const fallbackConn = await mongoose.connect(fallbackUri, opts);
           console.log("[Database] Connected successfully via fallback URI.");

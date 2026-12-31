@@ -2,6 +2,20 @@ import sanitizeHtml from "sanitize-html";
 import { marked } from "marked";
 
 /**
+ * Escapes HTML special characters in plain-text values before inserting
+ * them into HTML email templates or HTML markup.
+ */
+export function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Robust server and client-safe rich text sanitizer.
  * Permissively allows valid typography, headings, tables, links, Cloudinary images,
  * and text alignments, while stripping dangerous tags (script, iframe, object, etc.)

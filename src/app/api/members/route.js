@@ -39,7 +39,7 @@ export async function GET(req) {
     // Verify admin token if requesting administrative view
     let isAuthorizedAdmin = false;
     if (isAdminView) {
-      if (verifyAdminToken(req)) {
+      if (await verifyAdminToken(req)) {
         isAuthorizedAdmin = true;
       }
     }
@@ -271,7 +271,7 @@ export async function GET(req) {
 // POST /api/members (Admin creates or approves member with validation & duplicate detection)
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access. Please log in as an administrator." }, { status: 401 });
     }
@@ -422,7 +422,7 @@ export async function POST(req) {
       }
     );
   } catch (error) {
-    console.error("POST /api/members error:", error);
-    return NextResponse.json({ error: "Failed to create member: " + error.message }, { status: 500 });
+    console.error("POST /api/members error:", error.message);
+    return NextResponse.json({ error: "Failed to create member" }, { status: 500 });
   }
 }

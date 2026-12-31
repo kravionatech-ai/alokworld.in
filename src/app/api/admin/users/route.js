@@ -7,7 +7,7 @@ import { recordAudit } from "@/lib/audit";
 
 export async function GET(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
 
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
@@ -24,13 +24,14 @@ export async function GET(req) {
     const users = await Admin.find({}, { password: 0 }).sort({ createdAt: -1 }).lean();
     return NextResponse.json({ users, currentAdminId: admin.id });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Admin users API error:", error.message);
+    return NextResponse.json({ error: "Failed to process admin user request" }, { status: 500 });
   }
 }
 
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
 
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
@@ -99,13 +100,14 @@ export async function POST(req) {
       { status: 201 }
     );
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Admin users API error:", error.message);
+    return NextResponse.json({ error: "Failed to process admin user request" }, { status: 500 });
   }
 }
 
 export async function DELETE(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
 
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
@@ -163,6 +165,7 @@ export async function DELETE(req) {
       message: `Administrator ${targetUser.name} (${targetUser.email}) removed successfully.`,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Admin users API error:", error.message);
+    return NextResponse.json({ error: "Failed to process admin user request" }, { status: 500 });
   }
 }

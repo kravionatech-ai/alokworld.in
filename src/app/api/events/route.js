@@ -106,7 +106,7 @@ export async function GET() {
 
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -199,14 +199,14 @@ export async function POST(req) {
       }
     );
   } catch (err) {
-    console.error("POST /api/events error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("Events API error:", err.message);
+    return NextResponse.json({ error: "Failed to process event request" }, { status: 500 });
   }
 }
 
 export async function PUT(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -325,14 +325,14 @@ export async function PUT(req) {
       }
     );
   } catch (err) {
-    console.error("PUT /api/events error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("PUT /api/events error:", err.message);
+    return NextResponse.json({ error: "Failed to update event" }, { status: 500 });
   }
 }
 
 export async function DELETE(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -414,7 +414,7 @@ export async function DELETE(req) {
       }
     );
   } catch (err) {
-    console.error("DELETE /api/events error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("DELETE /api/events error:", err.message);
+    return NextResponse.json({ error: "Failed to delete event" }, { status: 500 });
   }
 }

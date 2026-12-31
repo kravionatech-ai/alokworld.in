@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { sendTransactionalEmail } from "@/lib/email";
-import { verifyAdminToken, sanitizeContent } from "@/lib/auth";
+import { verifyAdminToken, sanitizeContent, escapeHtml } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
 
-    const { recipientEmail, subject, message, templateName = "general" } = await req.json();
+    const { recipientEmail, subject, message } = await req.json();
 
     if (!recipientEmail || !subject || !message) {
       return NextResponse.json(
@@ -20,8 +20,13 @@ export async function POST(req) {
       );
     }
 
-    const cleanRecipient = recipientEmail.trim().toLowerCase();
-    const cleanSubject = subject.trim();
+    const cleanRecipient = String(recipientEmail).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanRecipient)) {
+      return NextResponse.json({ error: "Invalid recipient email address" }, { status: 400 });
+    }
+
+    const cleanSubject = String(subject).trim();
+    const safeSubjectHtml = escapeHtml(cleanSubject);
     const sanitizedBody = sanitizeContent(message);
 
     await connectDB();
@@ -33,7 +38,7 @@ export async function POST(req) {
           <p style="color: #CBD5E1; margin: 4px 0 0; font-size: 12px;">अखिल भारतीय लोधी समाज निर्देशिका — alokworld.in</p>
         </div>
         <div style="padding: 24px 28px; background-color: #FFFFFF;">
-          <h3 style="color: #102F6B; margin-top: 0; font-size: 16px; border-bottom: 1px solid #F0E5D5; padding-bottom: 8px;">${cleanSubject}</h3>
+          <h3 style="color: #102F6B; margin-top: 0; font-size: 16px; border-bottom: 1px solid #F0E5D5; padding-bottom: 8px;">${safeSubjectHtml}</h3>
           <div style="color: #263449; font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; margin: 16px 0;">${sanitizedBody}</div>
           <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #E9E2D8; font-size: 12px; color: #64748B; background-color: #FFFCF5; padding: 12px 16px; border-radius: 6px;">
             <strong style="color: #102F6B;">केंद्रीय सचिवालय (Central Secretariat)</strong><br />
@@ -54,8 +59,9 @@ export async function POST(req) {
     });
 
     if (!dispatchResult.success) {
+      console.error("Compose email dispatch error:", dispatchResult.error);
       return NextResponse.json(
-        { error: dispatchResult.error || "Failed to dispatch email." },
+        { error: "Failed to dispatch email." },
         { status: 500 }
       );
     }

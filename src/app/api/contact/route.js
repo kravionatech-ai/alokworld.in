@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import Contact from "@/models/Contact";
 import { sendTransactionalEmail, recordInboundEmail } from "@/lib/email";
-import { verifyAdminToken, sanitizeContent } from "@/lib/auth";
+import { verifyAdminToken, sanitizeContent, escapeHtml } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 
@@ -75,12 +75,20 @@ export async function POST(req) {
       );
     }
 
+    const cleanName = name.trim();
+    const cleanPhone = phone ? phone.trim() : "";
+    const cleanSubject = subject.trim();
+    const safeNameHtml = escapeHtml(cleanName);
+    const safeEmailHtml = escapeHtml(cleanEmail);
+    const safePhoneHtml = escapeHtml(cleanPhone || "प्रदान नहीं किया गया");
+    const safeSubjectHtml = escapeHtml(cleanSubject);
+
     // 1. Always save inquiry to MongoDB first (never lose user input even if email fails)
     const contact = await Contact.create({
-      name: name.trim(),
+      name: cleanName,
       email: cleanEmail,
-      phone: phone ? phone.trim() : "",
-      subject: subject.trim(),
+      phone: cleanPhone,
+      subject: cleanSubject,
       message: sanitizedMessage,
       notificationStatus: "pending",
       confirmationStatus: "pending",
@@ -89,16 +97,16 @@ export async function POST(req) {
     // Record incoming website contact message into EmailLog so it immediately appears in the "Received / प्राप्त संदेश" inbox
     try {
       await recordInboundEmail({
-        from: `${name.trim()} <${cleanEmail}>`,
+        from: `${cleanName} <${cleanEmail}>`,
         to: ["admin@alokworld.in"],
-        subject: subject.trim(),
+        subject: cleanSubject,
         textBody: sanitizedMessage,
         htmlBody: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #102F6B;">
-            <p><strong>प्रेषक (Name):</strong> ${name.trim()}</p>
-            <p><strong>ईमेल (Email):</strong> <a href="mailto:${cleanEmail}">${cleanEmail}</a></p>
-            <p><strong>फोन (Phone):</strong> ${phone ? phone.trim() : "प्रदान नहीं किया गया"}</p>
-            <p><strong>विषय (Subject):</strong> ${subject.trim()}</p>
+            <p><strong>प्रेषक (Name):</strong> ${safeNameHtml}</p>
+            <p><strong>ईमेल (Email):</strong> <a href="mailto:${safeEmailHtml}">${safeEmailHtml}</a></p>
+            <p><strong>फोन (Phone):</strong> ${safePhoneHtml}</p>
+            <p><strong>विषय (Subject):</strong> ${safeSubjectHtml}</p>
             <hr style="border: 0; border-top: 1px solid #E2DDD5; margin: 12px 0;" />
             <div style="background-color: #FAF8F3; padding: 12px; border-radius: 6px; white-space: pre-wrap; font-size: 13px;">${sanitizedMessage}</div>
           </div>
@@ -107,8 +115,8 @@ export async function POST(req) {
         metadata: {
           contactId: contact._id,
           source: "website_contact_form",
-          senderName: name.trim(),
-          senderPhone: phone ? phone.trim() : "",
+          senderName: cleanName,
+          senderPhone: cleanPhone,
           senderEmail: cleanEmail,
         },
       });
@@ -121,7 +129,7 @@ export async function POST(req) {
     // 2. Dispatch Admin Notification via Resend
     const notifResult = await sendTransactionalEmail({
       to: adminNotificationRecipient,
-      subject: `[समाज संपर्क] ${subject.trim()} — ${name.trim()}`,
+      subject: `[समाज संपर्क] ${cleanSubject} — ${cleanName}`,
       emailType: "contact_notification",
       contactInquiryId: contact._id,
       replyTo: cleanEmail,
@@ -135,19 +143,19 @@ export async function POST(req) {
             <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
               <tr>
                 <td style="padding: 6px 0; font-weight: bold; width: 100px; color: #64748B;">प्रेषक का नाम:</td>
-                <td style="padding: 6px 0; color: #102F6B; font-weight: bold;">${name.trim()}</td>
+                <td style="padding: 6px 0; color: #102F6B; font-weight: bold;">${safeNameHtml}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; font-weight: bold; color: #64748B;">ईमेल:</td>
-                <td style="padding: 6px 0;"><a href="mailto:${cleanEmail}" style="color: #F26A21; text-decoration: none;">${cleanEmail}</a></td>
+                <td style="padding: 6px 0;"><a href="mailto:${safeEmailHtml}" style="color: #F26A21; text-decoration: none;">${safeEmailHtml}</a></td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; font-weight: bold; color: #64748B;">दूरभाष / फोन:</td>
-                <td style="padding: 6px 0; color: #263449;">${phone ? phone.trim() : "प्रदान नहीं किया गया"}</td>
+                <td style="padding: 6px 0; color: #263449;">${safePhoneHtml}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; font-weight: bold; color: #64748B;">विषय:</td>
-                <td style="padding: 6px 0; color: #102F6B; font-weight: bold;">${subject.trim()}</td>
+                <td style="padding: 6px 0; color: #102F6B; font-weight: bold;">${safeSubjectHtml}</td>
               </tr>
             </table>
             <div style="background-color: #FFFCF5; border: 1px solid #F0E5D5; border-radius: 6px; padding: 16px; margin-top: 12px;">
@@ -183,12 +191,12 @@ export async function POST(req) {
             <p style="color: #CBD5E1; margin: 4px 0 0; font-size: 12px;">अखिल भारतीय लोधी समाज निर्देशिका — alokworld.in</p>
           </div>
           <div style="padding: 24px; background-color: #FFFFFF;">
-            <p style="font-size: 14px; color: #263449; margin-top: 0;">आदरणीय <strong>${name.trim()}</strong> जी, सादर जय भारत।</p>
+            <p style="font-size: 14px; color: #263449; margin-top: 0;">आदरणीय <strong>${safeNameHtml}</strong> जी, सादर जय भारत।</p>
             <p style="font-size: 13px; color: #55657E; line-height: 1.7;">
               अखिल भारतीय लोधी समाज पोर्टल के माध्यम से आपका संदेश हमें सफलतापूर्वक प्राप्त हो गया है। हमारे सचिवालय द्वारा आपके संदेश की समीक्षा की जा रही है और आवश्यकतानुसार शीघ्र ही आपसे संपर्क किया जाएगा।
             </p>
             <div style="background-color: #FFFCF5; border-left: 4px solid #F26A21; padding: 12px 16px; margin: 16px 0; border-radius: 0 4px 4px 0;">
-              <p style="margin: 0; font-size: 12px; color: #64748B;"><strong>संदर्भित विषय:</strong> ${subject.trim()}</p>
+              <p style="margin: 0; font-size: 12px; color: #64748B;"><strong>संदर्भित विषय:</strong> ${safeSubjectHtml}</p>
             </div>
             <p style="font-size: 12px; color: #64748B; margin-bottom: 0;">
               सस्नेह,<br />
@@ -223,7 +231,7 @@ export async function POST(req) {
 
 export async function GET(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -243,7 +251,7 @@ export async function GET(req) {
 
 export async function PATCH(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -268,7 +276,7 @@ export async function PATCH(req) {
 
 export async function DELETE(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }

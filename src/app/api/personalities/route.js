@@ -19,13 +19,14 @@ export async function GET() {
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
     );
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Personalities API error:", error.message);
+    return NextResponse.json({ error: "Failed to process personalities request" }, { status: 500 });
   }
 }
 
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -57,6 +58,7 @@ export async function POST(req) {
       }
     );
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Personalities API error:", error.message);
+    return NextResponse.json({ error: "Failed to process personalities request" }, { status: 500 });
   }
 }

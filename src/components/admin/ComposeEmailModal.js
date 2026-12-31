@@ -71,6 +71,7 @@ export default function ComposeEmailModal({
     try {
       const res = await fetch("/api/admin/emails/compose", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipientEmail: recipientEmail.trim(),

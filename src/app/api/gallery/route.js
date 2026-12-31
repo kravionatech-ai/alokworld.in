@@ -22,7 +22,7 @@ export async function GET(req) {
     const filter = {};
 
     // Check if requester is admin wanting to see all (including unpublished drafts)
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
 
     if (!admin || !includeAll) {
       filter.isPublished = true;
@@ -46,13 +46,14 @@ export async function GET(req) {
 
     return NextResponse.json({ items });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Gallery API error:", error.message);
+    return NextResponse.json({ error: "Failed to process gallery request" }, { status: 500 });
   }
 }
 
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -136,6 +137,7 @@ export async function POST(req) {
       }
     );
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Gallery API error:", error.message);
+    return NextResponse.json({ error: "Failed to process gallery request" }, { status: 500 });
   }
 }

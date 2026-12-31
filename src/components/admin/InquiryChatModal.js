@@ -76,6 +76,7 @@ export default function InquiryChatModal({
     try {
       const res = await fetch("/api/admin/emails/reply", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           inquiryId: localInquiry._id || localInquiry.id,
@@ -126,6 +127,7 @@ export default function InquiryChatModal({
     try {
       const res = await fetch("/api/admin/emails/notify", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           inquiryId: localInquiry._id || localInquiry.id,

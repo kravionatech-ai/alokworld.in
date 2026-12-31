@@ -35,7 +35,7 @@ const ContactSchema = new mongoose.Schema(
     },
     notificationStatus: {
       type: String,
-      enum: ["pending", "sent", "failed"],
+      enum: ["pending", "sent", "delivered", "delivery_delayed", "bounced", "complained", "failed"],
       default: "pending",
       index: true,
     },
@@ -45,7 +45,7 @@ const ContactSchema = new mongoose.Schema(
     },
     confirmationStatus: {
       type: String,
-      enum: ["not_applicable", "pending", "sent", "failed"],
+      enum: ["not_applicable", "pending", "sent", "delivered", "delivery_delayed", "bounced", "complained", "failed"],
       default: "not_applicable",
     },
     confirmationMessageId: {

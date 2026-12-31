@@ -205,21 +205,25 @@ export async function recordInboundEmail({
   subject,
   textBody = "",
   htmlBody = "",
+  providerMessageId = "",
   attachments = [],
   metadata = {},
   contactInquiryId = null,
 }) {
   await connectDB();
-  const recipients = Array.isArray(to) ? to : [to];
+  const recipients = (Array.isArray(to) ? to : [to])
+    .map((r) => String(r || "").trim())
+    .filter(Boolean);
 
   const log = await EmailLog.create({
     direction: "inbound",
     emailType: "inbound_email",
     from: String(from || "").trim(),
-    to: recipients.map((r) => String(r).trim()),
+    to: recipients.length > 0 ? recipients : ["admin@alokworld.in"],
     subject: String(subject || "(No Subject)").trim(),
     textBody,
     htmlBody,
+    providerMessageId: String(providerMessageId || "").trim(),
     status: "received",
     isRead: false,
     attachments,

@@ -182,6 +182,10 @@ function normalizeTab(input) {
   return "members";
 }
 
+function adminFetch(input, init = {}) {
+  return fetch(input, { credentials: "include", ...init });
+}
+
 function AdminDashboardInner() {
   const router = useRouter();
   const pathname = usePathname();
@@ -569,28 +573,7 @@ function AdminDashboardInner() {
   // AUTHENTICATION INITIALIZATION
   // ==========================================
   useEffect(() => {
-    // Intercept window.fetch so all admin queries & mutations include Authorization header as backup to cookies
-    const originalFetch = window.fetch;
-    window.fetch = async (input, init = {}) => {
-      const token = typeof window !== "undefined"
-        ? (localStorage.getItem("admin_token") || sessionStorage.getItem("admin_token"))
-        : null;
-      if (token) {
-        const headers = new Headers(init.headers || {});
-        if (!headers.has("Authorization") && !headers.has("authorization")) {
-          headers.set("Authorization", `Bearer ${token}`);
-        }
-        init = { ...init, headers };
-      }
-      return originalFetch(input, init);
-    };
-
-    const token = typeof window !== "undefined"
-      ? (localStorage.getItem("admin_token") || sessionStorage.getItem("admin_token"))
-      : null;
-    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-
-    originalFetch("/api/auth", { headers: authHeaders })
+    adminFetch("/api/auth", { cache: "no-store" })
       .then((res) => {
         if (!res.ok) throw new Error("Unauthorized");
         return res.json();
@@ -606,22 +589,18 @@ function AdminDashboardInner() {
       .catch(() => {
         router.push("/admin/login");
       });
-
-    return () => {
-      window.fetch = originalFetch;
-    };
   }, [router]);
 
   const loadAllData = () => {
     const t = Date.now();
-    fetch(`/api/members?admin=true&limit=150&_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/members?admin=true&limit=150&_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.members) setMembers(d.members);
       })
       .catch(console.error);
 
-    fetch(`/api/settings?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/settings?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.settings) {
@@ -637,14 +616,14 @@ function AdminDashboardInner() {
       })
       .catch(console.error);
 
-    fetch(`/api/events?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/events?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.events) setEventsList(d.events);
       })
       .catch(console.error);
 
-    fetch(`/api/pages?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/pages?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.pages) {
@@ -658,21 +637,21 @@ function AdminDashboardInner() {
       })
       .catch(console.error);
 
-    fetch(`/api/gallery?all=true&_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/gallery?all=true&_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.items) setGalleryItems(d.items);
       })
       .catch(console.error);
 
-    fetch(`/api/contact?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/contact?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.messages) setMessages(d.messages);
       })
       .catch(console.error);
 
-    fetch(`/api/admin/emails?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/admin/emails?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.logs) setEmailsList(d.logs);
@@ -680,7 +659,7 @@ function AdminDashboardInner() {
       })
       .catch(console.error);
 
-    fetch(`/api/admin/stats?_t=${t}`, { cache: "no-store" })
+    adminFetch(`/api/admin/stats?_t=${t}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d) setDashboardStats(d);
@@ -702,7 +681,7 @@ function AdminDashboardInner() {
       if (auditFilterAction && auditFilterAction !== "All") params.set("action", auditFilterAction);
       if (auditSearch) params.set("q", auditSearch);
 
-      fetch(`/api/audit-logs?${params.toString()}`)
+      adminFetch(`/api/audit-logs?${params.toString()}`)
         .then((r) => r.json())
         .then((d) => {
           if (d?.logs) {
@@ -717,7 +696,7 @@ function AdminDashboardInner() {
 
   useEffect(() => {
     if (authChecked && activeTab === "admin_team" && currentUser?.role === "superadmin") {
-      fetch("/api/admin/users")
+      adminFetch("/api/admin/users")
         .then((r) => r.json())
         .then((d) => {
           if (d?.users) setAdminUsers(d.users);
@@ -728,14 +707,8 @@ function AdminDashboardInner() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth", { method: "DELETE" });
+      await adminFetch("/api/auth", { method: "DELETE" });
     } catch {}
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("admin_token");
-        sessionStorage.removeItem("admin_token");
-      } catch {}
-    }
     router.push("/admin/login");
     router.refresh();
   };
@@ -986,7 +959,7 @@ function AdminDashboardInner() {
     try {
       const id = m._id || m.id || m.slug;
       const newStatus = !m.isApproved;
-      const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, {
+      const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isApproved: newStatus }),
@@ -1015,7 +988,7 @@ function AdminDashboardInner() {
     try {
       const id = m._id || m.id || m.slug;
       const newPub = !m.isPublished;
-      const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, {
+      const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isPublished: newPub }),
@@ -1044,7 +1017,7 @@ function AdminDashboardInner() {
     try {
       const id = m._id || m.id || m.slug;
       const nextFeatured = !m.isFeatured;
-      const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, {
+      const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isFeatured: nextFeatured }),
@@ -1077,7 +1050,7 @@ function AdminDashboardInner() {
     const orderNum = Math.max(1, parseInt(newOrder, 10) || 1);
     try {
       const id = m._id || m.id || m.slug;
-      const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, {
+      const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ featuredOrder: orderNum, isFeatured: true }),
@@ -1115,7 +1088,7 @@ function AdminDashboardInner() {
       onConfirm: async () => {
         try {
           const id = m._id || m.id || m.slug;
-          const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, {
+          const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1155,7 +1128,7 @@ function AdminDashboardInner() {
       onConfirm: async () => {
         try {
           const id = m._id || m.id || m.slug;
-          const res = await fetch(`/api/members/${encodeURIComponent(String(id))}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/members/${encodeURIComponent(String(id))}`, { method: "DELETE" });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to delete member.");
           setMembers((prev) =>
@@ -1189,7 +1162,7 @@ function AdminDashboardInner() {
 
     try {
       if (editingMemberId) {
-        const res = await fetch(`/api/members/${editingMemberId}`, {
+        const res = await adminFetch(`/api/members/${editingMemberId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -1199,7 +1172,7 @@ function AdminDashboardInner() {
         setMembers((prev) => prev.map((item) => (item._id === editingMemberId || item.id === editingMemberId ? data.member : item)));
         showBanner(`Member "${payload.name}" updated successfully.`);
       } else {
-        const res = await fetch("/api/members", {
+        const res = await adminFetch("/api/members", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -1237,7 +1210,7 @@ function AdminDashboardInner() {
     );
 
     try {
-      const res = await fetch("/api/upload", {
+      const res = await adminFetch("/api/upload", {
         method: "POST",
         body: formData,
       });
@@ -1292,7 +1265,7 @@ function AdminDashboardInner() {
     setSubmitting(true);
 
     try {
-      const res = await fetch(`/api/pages/${selectedPageSlug}`, {
+      const res = await adminFetch(`/api/pages/${selectedPageSlug}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(pageForm),
@@ -1326,7 +1299,7 @@ function AdminDashboardInner() {
       confirmText: "Reset Content",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/pages/${slug}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/pages/${slug}`, { method: "DELETE" });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to delete page");
           setPagesList((prev) => prev.filter((p) => p.slug !== slug));
@@ -1347,7 +1320,7 @@ function AdminDashboardInner() {
 
     try {
       if (editingGalleryId) {
-        const res = await fetch(`/api/gallery/${editingGalleryId}`, {
+        const res = await adminFetch(`/api/gallery/${editingGalleryId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(galleryForm),
@@ -1357,7 +1330,7 @@ function AdminDashboardInner() {
         setGalleryItems((prev) => prev.map((it) => (it._id === editingGalleryId ? data.item : it)));
         showBanner("Gallery photo updated successfully.");
       } else {
-        const res = await fetch("/api/gallery", {
+        const res = await adminFetch("/api/gallery", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(galleryForm),
@@ -1396,7 +1369,7 @@ function AdminDashboardInner() {
       confirmText: "Delete Photo",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/gallery/${item._id}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/gallery/${item._id}`, { method: "DELETE" });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to delete");
           setGalleryItems((prev) => prev.filter((it) => it._id !== item._id));
@@ -1423,7 +1396,7 @@ function AdminDashboardInner() {
     };
 
     try {
-      const res = await fetch("/api/settings", {
+      const res = await adminFetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1456,7 +1429,7 @@ function AdminDashboardInner() {
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await adminFetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newAdminForm),
@@ -1482,7 +1455,7 @@ function AdminDashboardInner() {
       confirmText: "Revoke Access",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/admin/users?id=${adminUser._id}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/admin/users?id=${adminUser._id}`, { method: "DELETE" });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "Failed to delete user");
           setAdminUsers((prev) => prev.filter((u) => u._id !== adminUser._id));
@@ -1505,7 +1478,7 @@ function AdminDashboardInner() {
       confirmText: "Delete",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/contact?id=${id}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/contact?id=${id}`, { method: "DELETE" });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to delete inquiry.");
           setMessages((prev) => prev.filter((m) => m.id !== id && m._id !== id));
@@ -1520,7 +1493,7 @@ function AdminDashboardInner() {
   const handleToggleMessageRead = async (id, currentVal) => {
     try {
       const nextVal = !currentVal;
-      await fetch("/api/contact", {
+      await adminFetch("/api/contact", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, isRead: nextVal }),
@@ -1550,7 +1523,7 @@ function AdminDashboardInner() {
     setReplyModal((prev) => ({ ...prev, sending: true }));
 
     try {
-      const res = await fetch("/api/admin/emails/reply", {
+      const res = await adminFetch("/api/admin/emails/reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1567,11 +1540,11 @@ function AdminDashboardInner() {
       setReplyModal({ isOpen: false, inquiryId: null, recipientEmail: "", subject: "", message: "", sending: false });
 
       // Refresh emails and messages
-      fetch("/api/admin/emails").then((r) => r.json()).then((d) => {
+      adminFetch("/api/admin/emails").then((r) => r.json()).then((d) => {
         if (d?.logs) setEmailsList(d.logs);
         if (d?.stats) setEmailStats(d.stats);
       });
-      fetch("/api/contact").then((r) => r.json()).then((d) => {
+      adminFetch("/api/contact").then((r) => r.json()).then((d) => {
         if (d?.messages) setMessages(d.messages);
       });
     } catch (err) {
@@ -1582,7 +1555,7 @@ function AdminDashboardInner() {
 
   const handleToggleEmailRead = async (logId, currentRead) => {
     try {
-      await fetch("/api/admin/emails", {
+      await adminFetch("/api/admin/emails", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logId, isRead: !currentRead }),
@@ -1593,7 +1566,7 @@ function AdminDashboardInner() {
       setMessages((prev) =>
         prev.map((m) => ((m._id || m.id) === logId ? { ...m, isRead: !currentRead } : m))
       );
-      fetch("/api/admin/emails").then((r) => r.json()).then((d) => {
+      adminFetch("/api/admin/emails").then((r) => r.json()).then((d) => {
         if (d?.stats) setEmailStats(d.stats);
       });
     } catch (err) {
@@ -1609,12 +1582,12 @@ function AdminDashboardInner() {
       confirmText: isHi ? "हटाएं" : "Delete",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/admin/emails?id=${logId}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/admin/emails?id=${logId}`, { method: "DELETE" });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to delete email record");
           setEmailsList((prev) => prev.filter((e) => (e._id || e.id) !== logId));
           showBanner(isHi ? "ईमेल रिकॉर्ड सफलतापूर्वक हटा दिया गया।" : "Email record deleted successfully.");
-          fetch("/api/admin/emails").then((r) => r.json()).then((d) => {
+          adminFetch("/api/admin/emails").then((r) => r.json()).then((d) => {
             if (d?.stats) setEmailStats(d.stats);
           });
         } catch (err) {
@@ -1626,7 +1599,7 @@ function AdminDashboardInner() {
 
   const handleMarkAllEmailsRead = async () => {
     try {
-      await fetch("/api/admin/emails", {
+      await adminFetch("/api/admin/emails", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ markAllRead: true, direction: "inbound" }),
@@ -1668,7 +1641,7 @@ function AdminDashboardInner() {
 
   const handleRetryEmail = async (logId) => {
     try {
-      const res = await fetch("/api/admin/emails/retry", {
+      const res = await adminFetch("/api/admin/emails/retry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logId }),
@@ -1676,7 +1649,7 @@ function AdminDashboardInner() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Retry dispatch failed.");
       showBanner("Email dispatch retried successfully.");
-      fetch("/api/admin/emails").then((r) => r.json()).then((d) => {
+      adminFetch("/api/admin/emails").then((r) => r.json()).then((d) => {
         if (d?.logs) setEmailsList(d.logs);
         if (d?.stats) setEmailStats(d.stats);
       });
@@ -1744,7 +1717,7 @@ function AdminDashboardInner() {
     formData.append("folder", "alokworld_posters");
 
     try {
-      const res = await fetch("/api/upload", {
+      const res = await adminFetch("/api/upload", {
         method: "POST",
         body: formData,
       });
@@ -1769,7 +1742,7 @@ function AdminDashboardInner() {
     setSavingEvent(true);
     try {
       const method = eventModal.isEdit ? "PUT" : "POST";
-      const res = await fetch("/api/events", {
+      const res = await adminFetch("/api/events", {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(eventModal),
@@ -1809,7 +1782,7 @@ function AdminDashboardInner() {
   const handleToggleEventActive = async (evt) => {
     const newActive = evt.isActive === false ? true : false;
     try {
-      const res = await fetch("/api/events", {
+      const res = await adminFetch("/api/events", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: evt.id, isActive: newActive }),
@@ -1830,7 +1803,7 @@ function AdminDashboardInner() {
   const handleToggleEventFeatured = async (evt) => {
     const newFeatured = !evt.isFeatured;
     try {
-      const res = await fetch("/api/events", {
+      const res = await adminFetch("/api/events", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: evt.id, isFeatured: newFeatured }),
@@ -1877,7 +1850,7 @@ function AdminDashboardInner() {
       confirmText: isHi ? "हटाएं" : "Delete",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/events?id=${eventId}`, { method: "DELETE" });
+          const res = await adminFetch(`/api/events?id=${eventId}`, { method: "DELETE" });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "Failed to delete event");
           if (data.events) setEventsList(data.events);
@@ -1934,7 +1907,7 @@ function AdminDashboardInner() {
     formData.append("file", file);
     formData.append("folder", "alokworld_hero");
     try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await adminFetch("/api/upload", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setSlideModal((prev) => ({ ...prev, image: data.url }));
@@ -2102,7 +2075,7 @@ function AdminDashboardInner() {
     formData.append("file", file);
     formData.append("folder", "alokworld_members");
     try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await adminFetch("/api/upload", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setBearerModal((prev) => ({ ...prev, avatar: data.url }));
@@ -2161,7 +2134,7 @@ function AdminDashboardInner() {
     formData.append("file", file);
     formData.append("folder", "alokworld_banners");
     try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await adminFetch("/api/upload", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setSettings((prev) => ({ ...prev, headerBannerImage: data.url }));
@@ -2176,7 +2149,7 @@ function AdminDashboardInner() {
   const handleRegenerateSitemap = async () => {
     setGeneratingSitemap(true);
     try {
-      const res = await fetch("/api/admin/sitemap", { method: "POST" });
+      const res = await adminFetch("/api/admin/sitemap", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to generate sitemap");
       showBanner(data.message || (isHi ? "साइटमैप सफलतापूर्वक ऑटो-जेनरेट हो गया!" : "Sitemap auto-generated successfully!"));
@@ -5883,8 +5856,10 @@ function AdminDashboardInner() {
                         <option value="all">{isHi ? "सभी स्थितियां (All)" : "All Statuses"}</option>
                         <option value="sent">{isHi ? "प्रेषित (Sent)" : "Sent"}</option>
                         <option value="delivered">{isHi ? "डिलीवर (Delivered)" : "Delivered"}</option>
+                        <option value="delivery_delayed">{isHi ? "विलंबित (Delayed)" : "Delayed"}</option>
                         <option value="failed">{isHi ? "विफल (Failed)" : "Failed"}</option>
                         <option value="bounced">{isHi ? "बाउंस (Bounced)" : "Bounced"}</option>
+                        <option value="complained">{isHi ? "शिकायत (Complained)" : "Complained"}</option>
                       </select>
                     </div>
 
@@ -5945,6 +5920,8 @@ function AdminDashboardInner() {
                                     ? (isHi ? "आगंतुक पुष्टिकरण" : "Visitor Confirmation")
                                     : em.emailType === "admin_reply"
                                     ? (isHi ? "सचिवालय उत्तर" : "Admin Reply")
+                                    : em.emailType === "password_reset"
+                                    ? (isHi ? "पासवर्ड रीसेट" : "Password Reset")
                                     : (isHi ? "सीधा संदेश" : "Direct Email")}
                                 </td>
                                 <td className="py-2 px-3 whitespace-nowrap">
@@ -5956,7 +5933,7 @@ function AdminDashboardInner() {
                                         ? "bg-blue-50 text-blue-800 border-blue-200"
                                         : em.status === "failed"
                                         ? "bg-red-50 text-red-800 border-red-200"
-                                        : em.status === "bounced"
+                                        : em.status === "bounced" || em.status === "complained"
                                         ? "bg-purple-50 text-purple-800 border-purple-200"
                                         : "bg-amber-50 text-amber-800 border-amber-200"
                                     }`}
@@ -5965,10 +5942,14 @@ function AdminDashboardInner() {
                                       ? "Delivered ✓"
                                       : em.status === "sent"
                                       ? "Sent"
+                                      : em.status === "delivery_delayed"
+                                      ? "Delayed"
                                       : em.status === "failed"
                                       ? "Failed ✕"
                                       : em.status === "bounced"
                                       ? "Bounced"
+                                      : em.status === "complained"
+                                      ? "Complained"
                                       : "Pending"}
                                   </span>
                                 </td>

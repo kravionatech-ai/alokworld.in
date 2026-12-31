@@ -5,7 +5,7 @@ import { verifyAdminToken } from "@/lib/auth";
 
 export async function GET(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -61,6 +61,7 @@ export async function GET(req) {
       totalPages,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("GET /api/audit-logs error:", error.message);
+    return NextResponse.json({ error: "Failed to load audit logs" }, { status: 500 });
   }
 }

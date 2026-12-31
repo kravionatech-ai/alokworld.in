@@ -10,7 +10,7 @@ import { verifyAdminToken } from "@/lib/auth";
 
 export async function GET(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }

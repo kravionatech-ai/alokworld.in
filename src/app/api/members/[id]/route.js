@@ -28,7 +28,7 @@ export async function GET(req, { params }) {
 
     const conn = await connectDB();
 
-    const isAuthorizedAdmin = Boolean(verifyAdminToken(req));
+    const isAuthorizedAdmin = Boolean(await verifyAdminToken(req));
 
     if (conn) {
       const query = buildMemberLookupQuery(cleanId);
@@ -85,7 +85,7 @@ export async function GET(req, { params }) {
 // PUT /api/members/[id] (Admin update with validation, duplicate detection, and slug handling)
 export async function PUT(req, { params }) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access. Please log in as an administrator." }, { status: 401 });
     }
@@ -242,15 +242,15 @@ export async function PUT(req, { params }) {
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" } }
     );
   } catch (error) {
-    console.error("PUT member by ID error:", error);
-    return NextResponse.json({ error: "Failed to update member: " + error.message }, { status: 500 });
+    console.error("PUT member by ID error:", error.message);
+    return NextResponse.json({ error: "Failed to update member" }, { status: 500 });
   }
 }
 
 // DELETE /api/members/[id] (Admin deletion - restricted to superadmin)
 export async function DELETE(req, { params }) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access. Please log in as an administrator." }, { status: 401 });
     }

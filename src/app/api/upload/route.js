@@ -20,12 +20,57 @@ const ALLOWED_FOLDERS = [
   "alokworld_articles",
   "alokworld_seo",
   "alokworld_posters",
+  "alokworld_banners",
   "alokworld_uploads",
 ];
 
+/**
+ * Inspect binary magic bytes to verify actual image format matches claimed MIME type.
+ */
+function detectImageMimeFromMagicBytes(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) {
+    return null;
+  }
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  // GIF: GIF87a or GIF89a
+  const header6 = buffer.subarray(0, 6).toString("ascii");
+  if (header6 === "GIF87a" || header6 === "GIF89a") {
+    return "image/gif";
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+
+  return null;
+}
+
 export async function POST(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "अनधिकृत पहुंच (Unauthorized access)" }, { status: 401 });
     }
@@ -39,9 +84,17 @@ export async function POST(req) {
 
     const formData = await req.formData();
     const file = formData.get("file");
-    const requestedFolder = (formData.get("folder") || "alokworld_uploads").trim();
+    const rawFolder = formData.get("folder");
+    const requestedFolder = typeof rawFolder === "string" && rawFolder.trim() ? rawFolder.trim() : "alokworld_uploads";
 
-    if (!file) {
+    if (!ALLOWED_FOLDERS.includes(requestedFolder)) {
+      return NextResponse.json(
+        { error: "अमान्य अपलोड फ़ोल्डर (Invalid upload folder)" },
+        { status: 400 }
+      );
+    }
+
+    if (!file || typeof file.arrayBuffer !== "function") {
       return NextResponse.json({ error: "कोई छायाचित्र फ़ाइल प्राप्त नहीं हुई (No file provided)" }, { status: 400 });
     }
 
@@ -56,10 +109,10 @@ export async function POST(req) {
     }
 
     // Server-side validation: File size (max 10MB)
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
         {
-          error: `फ़ाइल का आकार 10MB सीमा से अधिक है (${(file.size / (1024 * 1024)).toFixed(2)} MB)। कृपया छोटी फ़ाइल चुनें।`,
+          error: `फ़ाइल का आकार अमान्य है या 10MB सीमा से अधिक है। कृपया मान्य छवि फ़ाइल चुनें।`,
         },
         { status: 400 }
       );
@@ -68,12 +121,15 @@ export async function POST(req) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // Sanitize folder
-    const safeFolder = ALLOWED_FOLDERS.includes(requestedFolder)
-      ? requestedFolder
-      : requestedFolder.replace(/[^a-zA-Z0-9_-]/g, "") || "alokworld_uploads";
+    const detectedMime = detectImageMimeFromMagicBytes(buffer);
+    if (!detectedMime || detectedMime !== file.type) {
+      return NextResponse.json(
+        { error: "फ़ाइल सामग्री मान्य JPEG, PNG, WebP या GIF छवि से मेल नहीं खाती।" },
+        { status: 400 }
+      );
+    }
 
-    const result = await uploadImageBuffer(buffer, safeFolder);
+    const result = await uploadImageBuffer(buffer, requestedFolder);
 
     // Audit log without sensitive credentials
     await recordAudit({
@@ -85,8 +141,8 @@ export async function POST(req) {
       details: {
         fileName: file.name,
         fileSize: file.size,
-        mimeType: file.type,
-        folder: safeFolder,
+        mimeType: detectedMime,
+        folder: requestedFolder,
         url: result.secure_url,
       },
     });
@@ -99,10 +155,9 @@ export async function POST(req) {
       height: result.height,
       format: result.format,
       size: file.size,
-      type: file.type,
+      type: detectedMime,
     });
   } catch (error) {
-    // Log diagnostic error on server without leaking secrets
     console.error("API /api/upload error:", error.message);
     return NextResponse.json(
       { error: "छायाचित्र अपलोड करने में विफल। कृपया मान्य छवि प्रारूप का उपयोग करें।" },

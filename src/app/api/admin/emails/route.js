@@ -6,7 +6,7 @@ import { verifyAdminToken } from "@/lib/auth";
 
 export async function GET(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -100,7 +100,7 @@ export async function GET(req) {
 
 export async function PATCH(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -134,13 +134,13 @@ export async function PATCH(req) {
     return NextResponse.json({ success: true, log: updated });
   } catch (err) {
     console.error("PATCH /api/admin/emails error:", err.message);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update email log" }, { status: 500 });
   }
 }
 
 export async function DELETE(req) {
   try {
-    const admin = verifyAdminToken(req);
+    const admin = await verifyAdminToken(req);
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
@@ -161,6 +161,6 @@ export async function DELETE(req) {
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("DELETE /api/admin/emails error:", err.message);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to delete email log" }, { status: 500 });
   }
 }
